@@ -9,6 +9,9 @@ taxonomy of the reference study?
 > linear probe and 18.2% for llava — which is exactly the majority-class
 > baseline. qwen's largest weakness is a single bias: **it never answers "Bar"**,
 > and calls every simple bar chart "Bar Grouped".
+>
+> **After the label review** (7 figures relabelled, see section 2), qwen reaches
+> **71.2% (macro-F1 0.702)** on the same answers. It still never answers "Bar".
 
 ## Setup
 
@@ -154,6 +157,10 @@ precision and recall, and the confusion table.
 | — | majority class | always answer "Bar" | 18.2% | — |
 | 1 | llava 7B | v1 — list with definitions | **18.2%** (12/66) | **0.107** |
 | 2 | qwen2.5vl 7B | v1 — list with definitions | **63.6%** (42/66) | **0.579** |
+| 3 | qwen2.5vl 7B | v1, **corrected labels** | **71.2%** (47/66) | **0.702** |
+
+Rows 1–2 use the original labels. Row 3 uses the labels after the review
+described in *Results on the corrected labels* below.
 
 ### Pilot (one figure)
 
@@ -261,6 +268,56 @@ strict scoring it counts as wrong.
 | Line (1) | Forest 1 |
 | Pie (1) | Donut 1 |
 | Violin (1) | Boxplot 1 |
+
+### Results on the corrected labels
+
+After the first runs, the labels of the Q figures were reviewed against their
+images and 7 figures were relabelled in `labels.csv`:
+
+| Figure | Old label | New label |
+|---|---|---|
+| `3546239_p8_fig6` | Area | Venn |
+| `3546239_p9_fig8` | Area | Bubble |
+| `3546235_p9_fig15` | Area | Bubble |
+| `3546245_p4_fig5` | Area | Bubble |
+| `3546243_p8_fig5` | Bubble | Heatmap (correlation matrix drawn with circles) |
+| `3546252_p7_fig2` | Bar | Bar Grouped |
+| `3546247_p7_fig1` | Bar (from Bar + Line) | Bar Grouped |
+
+The evaluation set is still 66 figures, now over 16 types without Area and with
+Venn. The most common type is now Line (11), so the majority-class baseline
+becomes **16.7%**.
+
+qwen was **not re-run**: its saved answers were scored again against the new
+labels (`score_q.py` now takes the correct type from `q_labels.csv`).
+
+| Type | Correct | Total | Recall |
+|---|---|---|---|
+| Bar | 0 | 10 | 0.00 |
+| Line | 10 | 11 | 0.91 |
+| Pie | 6 | 7 | 0.86 |
+| Bar Grouped | 7 | 7 | 1.00 |
+| Frequency | 6 | 6 | 1.00 |
+| Violin | 4 | 5 | 0.80 |
+| Boxplot | 2 | 3 | 0.67 |
+| Bar Stacked | 3 | 3 | 1.00 |
+| Alluvial | 2 | 3 | 0.67 |
+| Bubble | 1 | 3 | 0.33 |
+| Bump | 0 | 2 | 0.00 |
+| Heatmap | 2 | 2 | 1.00 |
+| Bar Stacked Diverging | 1 | 1 | 1.00 |
+| Forest | 1 | 1 | 1.00 |
+| Scatter | 1 | 1 | 1.00 |
+| Venn | 1 | 1 | 1.00 |
+| **All** | **47** | **66** | **71.2%** |
+
+**Accuracy rises from 63.6% to 71.2%, macro-F1 from 0.579 to 0.702.** On five
+of the seven relabelled figures qwen's answer was already the new label; the
+other two (bubble charts) it had called Bar Grouped. The "Bar" bias is
+unchanged: 0 of 10 simple bar charts, which is now 10 of qwen's 19 errors.
+
+A second run of qwen on the same figures gave identical answers
+(mean 47.0 s, median 33.6 s per figure, 51.7 min in total).
 
 ## Findings
 
@@ -504,7 +561,9 @@ alone is somewhat faster.
 | **qwen2.5vl 7B** | zero-shot VLM | **63.6%** (42/66) | **0.579** | ~7B | laptop (Ollama) | 46.4 s | ~82 hours (3.4 days) |
 | `google/siglip2-base-patch16-224` + logistic regression | frozen encoder + linear probe, leave-one-paper-out | 39.4% (26/66) | 0.118 | ~90M (~12k trained) | Colab T4 GPU | ~44 ms | ~4.6 min |
 
-For reference, always answering "Bar" gives 18.2%.
+For reference, always answering "Bar" gives 18.2%. All rows use the original
+labels; on the corrected labels qwen reaches **71.2% (macro-F1 0.702)**, and
+the probe has not yet been re-scored.
 
 **How to read the table:**
 

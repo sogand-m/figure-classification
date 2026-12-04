@@ -9,7 +9,10 @@ VALID = ["Alluvial", "Area", "Bar", "Bar Grouped", "Bar Stacked",
          "Interval", "Line", "Pie", "Radar", "Scatter", "Slope", "Sunburst",
          "Surface", "Treemap", "Venn", "Violin"]
 
-res = pd.read_csv(RESULTS)
+# correct types from the new q_labels.csv, answers from the results file
+labels = pd.read_csv("q_labels.csv")
+res = pd.read_csv(RESULTS)[["Image", "Answer", "Seconds"]]
+res = res.merge(labels[["Image", "Type"]], on="Image")
 res = res[res["Answer"] != "ERROR"]
 
 # clean the answers: remove spaces and a final full stop
