@@ -12,6 +12,15 @@ taxonomy of the reference study?
 >
 > **After the label review** (7 figures relabelled, see section 2), qwen reaches
 > **71.2% (macro-F1 0.702)** on the same answers. It still never answers "Bar".
+>
+> **gemma3:12b** (Google, 12B), tested on the corrected labels as the larger
+> model that fits a 16 GB laptop, reaches **74.2% (macro-F1 0.712)** and is more
+> than twice as fast (20.2 s vs 47.0 s per figure). It has the opposite bias:
+> every simple bar chart right, every grouped bar chart wrong.
+>
+> The **SigLIP 2 linear probe** gets *worse* on the corrected labels:
+> **31.8% (macro-F1 0.118)**, down from 39.4%. It still recognises a paper's
+> style rather than the chart type.
 
 ## Setup
 
@@ -133,7 +142,11 @@ models are used **zero-shot**: no fine-tuning, no training data, no examples in
 the prompt.
 
 **Models.** `llava` (7B) and `qwen2.5vl:7b` (7B), with `num_ctx = 16384`
-(required by qwen, see Phase 1).
+(required by qwen, see Phase 1). After the label review, `gemma3:12b` (Google,
+12B) was added at the supervisor's request, as a larger model than qwen 7B.
+The next Qwen2.5-VL size (32B, about 21 GB) needs roughly 26 GB of memory and
+does not fit the 16 GB laptop, so a 12B model was the largest practical choice.
+The prompt, settings and script are identical for all three models.
 
 **Prompt v1 — type list with definitions:**
 *"What type of chart is this? Choose exactly one from this list:"*, followed by
@@ -158,6 +171,7 @@ precision and recall, and the confusion table.
 | 1 | llava 7B | v1 — list with definitions | **18.2%** (12/66) | **0.107** |
 | 2 | qwen2.5vl 7B | v1 — list with definitions | **63.6%** (42/66) | **0.579** |
 | 3 | qwen2.5vl 7B | v1, **corrected labels** | **71.2%** (47/66) | **0.702** |
+| 4 | gemma3 12B | v1, **corrected labels** | **74.2%** (49/66) | **0.712** |
 
 Rows 1–2 use the original labels. Row 3 uses the labels after the review
 described in *Results on the corrected labels* below.
@@ -319,6 +333,56 @@ unchanged: 0 of 10 simple bar charts, which is now 10 of qwen's 19 errors.
 A second run of qwen on the same figures gave identical answers
 (mean 47.0 s, median 33.6 s per figure, 51.7 min in total).
 
+### gemma3:12b (corrected labels)
+
+Same prompt, same 66 figures, same corrected labels as row 3.
+
+| Type | Total | qwen2.5vl 7B | gemma3 12B |
+|---|---|---|---|
+| Bar | 10 | 0 | **10** |
+| Line | 11 | 10 | 10 |
+| Pie | 7 | 6 | **7** |
+| Bar Grouped | 7 | **7** | 0 |
+| Frequency | 6 | 6 | 6 |
+| Violin | 5 | **4** | 3 |
+| Boxplot | 3 | 2 | 2 |
+| Bar Stacked | 3 | 3 | 3 |
+| Alluvial | 3 | **2** | 1 |
+| Bubble | 3 | 1 | 1 |
+| Bump | 2 | 0 | 0 |
+| Heatmap | 2 | 2 | 2 |
+| Bar Stacked Diverging | 1 | 1 | 1 |
+| Forest | 1 | 1 | 1 |
+| Scatter | 1 | 1 | 1 |
+| Venn | 1 | 1 | 1 |
+| **All** | **66** | **47 (71.2%)** | **49 (74.2%)** |
+
+**What gemma answered:** Bar 14, Line 10, Bar Stacked 9, Pie 7, Frequency 7,
+Alluvial 3, Heatmap 3, Violin 3, Boxplot 2, and one each of Forest, Bar Stacked
+Diverging, Venn, Bubble, Scatter, Radar, Area and "Sankey" (the only answer that
+is not a type name).
+
+**Where gemma's errors go (17 wrong figures):**
+
+| True type | Answered as |
+|---|---|
+| Bar Grouped (7) | Bar 4, Bar Stacked 3 |
+| Bump (2) | Alluvial 2 |
+| Alluvial (2) | "Sankey" 1, Bar Stacked 1 |
+| Bubble (2) | Radar 1, Bar Stacked 1 |
+| Violin (2) | Frequency 1, Area 1 |
+| Boxplot (1) | Bar Stacked 1 |
+| Line (1) | Heatmap 1 |
+
+**Figure by figure:**
+
+| | Figures |
+|---|---|
+| both models right | 36 |
+| only gemma right | 13 |
+| only qwen right | 11 |
+| both wrong | 6 |
+
 ## Findings
 
 ### 2.1 llava cannot do this task
@@ -354,6 +418,31 @@ Other errors are between close neighbours: Bump called Alluvial (both show flows
 between columns), Violin called Boxplot (the violin contains a boxplot), a plain
 Pie called Donut.
 
+### 2.3 gemma3:12b: slightly better, twice as fast, opposite bar bias
+
+On the corrected labels gemma3:12b scores 74.2% (macro-F1 0.712) against
+qwen's 71.2% (0.702). The difference is 2 figures out of 66, too small to call
+one model better on this set.
+
+The two models fail on **opposite sides of the bar family**. qwen calls every
+simple bar chart "Bar Grouped" (Bar 0/10, Bar Grouped 7/7); gemma does the
+reverse and never recognises grouped bars (Bar 10/10, Bar Grouped 0/7), calling
+them "Bar" or "Bar Stacked". Neither model reliably uses the number of series
+in a chart to tell these types apart, and each settles on a different default.
+"Bar Stacked" is gemma's general fallback: it gives it 9 times for 3 stacked bar
+charts, including for a Sankey diagram, a bubble chart and a boxplot.
+
+Outside the bar family the models mostly agree: both get Frequency, Line,
+Heatmap and the single-example types right, and both call the two Bump charts
+"Alluvial". Because they are right on different figures (13 only gemma,
+11 only qwen), the bar-family errors are where the two models differ, not their
+overall ability.
+
+gemma is also **more than twice as fast** (20.2 s vs 47.0 s per figure) and much
+more regular: every figure took 17.8–25.2 s, while qwen's time ranged from 12.6
+to 243.8 s. gemma encodes every image at a fixed size, whereas qwen turns larger
+images into more tokens.
+
 ## Run time
 
 Measured on all 66 figures per model, on the same machine (Apple Silicon laptop,
@@ -364,6 +453,7 @@ evaluation set so that model loading is not counted.
 |---|---|---|---|---|---|
 | llava 7B | 11.9 s | 10.5 s | 16.1 s | ~13 min | ~21 hours |
 | qwen2.5vl 7B | 46.4 s | 21.2 s | 115.6 s | 51.1 min | ~82 hours (3.4 days) |
+| gemma3 12B | 20.2 s | 17.8 s | 25.2 s | 22.2 min | ~36 hours (1.5 days) |
 
 **llava** took 11.9 s per figure on average (median 11.2 s). These figures are
 computed over 58 of the 66 figures: the llava run was started, stopped and
@@ -376,6 +466,10 @@ estimated from the mean.
 than llava and somewhat faster than the ~63 s measured in Phase 1 for the
 Q / NonQ question. The wide range (21–116 s) follows image size: larger images
 are encoded into more tokens.
+
+**gemma3** took 20.2 s per figure (median 20.0 s), less than half of qwen's
+time despite having more parameters (12B vs 7B), with a narrow range
+(17.8–25.2 s) because every image is encoded at the same size.
 
 ## Practical notes
 
@@ -485,6 +579,76 @@ gap between the two measures how much that leakage is worth.
 | Bubble (1) | Bar Grouped 1 |
 | Forest, Heatmap, Scatter (1 each) | Line 1 each |
 
+### Results on the corrected labels
+
+The probe was trained and tested again on the corrected labels (the same 7
+relabelled figures as in section 2). The images are the same 66, so the
+embeddings are unchanged; only the labels the probe learns from and is scored
+against differ. Same probe, same `C = 1.0`, same leave-one-paper-out
+validation.
+
+| | Original labels | **Corrected labels** |
+|---|---|---|
+| Accuracy, leave-one-paper-out | 39.4% (26/66), CI 28.5–51.5% | **31.8% (21/66)**, CI 21.8–43.8% |
+| Macro-F1, leave-one-paper-out | 0.118 | **0.118** |
+| Same, balanced class weights | 39.4%, macro-F1 0.118 | 31.8%, macro-F1 0.121 |
+| Ungrouped 5-fold CV (mean of 10 splits) | 69.5% (66.7–72.7%), macro-F1 0.409 | 66.4% (63.6–68.2%), macro-F1 0.389 |
+| Ceiling under leave-one-paper-out | 80.3% (53/66) | 81.8% (54/66) |
+| Accuracy on learnable types | 26/53 = 49.1% | 21/54 = 38.9% |
+| Majority class | Bar, 18.2% | Line, 16.7% |
+
+On the corrected labels, 6 types come from a single paper (Frequency 6, Bump 2,
+and 1 each Bar Stacked Diverging, Forest, Scatter, Venn: 12 figures), hence the
+ceiling of 54/66.
+
+**Per type (corrected labels):**
+
+| Type | Figures | Papers | Leave-one-paper-out | Ungrouped (one split) |
+|---|---|---|---|---|
+| Line | 11 | 8 | **11** | 11 |
+| Bar | 10 | 6 | **8** | 9 |
+| Pie | 7 | 2 | 0 | 6 |
+| Bar Grouped | 7 | 4 | 0 | 5 |
+| Frequency | 6 | 1 | 0 | 6 |
+| Violin | 5 | 2 | 0 | 5 |
+| Alluvial | 3 | 3 | 0 | 0 |
+| Bar Stacked | 3 | 3 | 0 | 0 |
+| Bubble | 3 | 3 | **2** | 1 |
+| Boxplot | 3 | 3 | 0 | 0 |
+| Heatmap | 2 | 2 | 0 | 0 |
+| Bump | 2 | 1 | 0 | 2 |
+| Bar Stacked Diverging | 1 | 1 | 0 | 0 |
+| Forest | 1 | 1 | 0 | 0 |
+| Scatter | 1 | 1 | 0 | 0 |
+| Venn | 1 | 1 | 0 | 0 |
+| **All** | **66** | **20** | **21** | 45 |
+
+**What it answered (corrected labels, leave-one-paper-out):** Line 28, Bar 21,
+Bar Grouped 7, Pie 5, Bubble 2, and Violin, Heatmap, Bar Stacked 1 each.
+Bar Grouped is answered 7 times but never on a grouped bar chart: 6 of the 7
+grouped bar charts are called Bar, and 2 of the 10 simple bar charts are called
+Bar Grouped.
+
+**Why the probe does not improve.** Correcting the labels raised qwen
+(63.6% → 71.2%) but lowered the probe (39.4% → 31.8%). The 5 figures it lost
+are all explained by the relabelling:
+
+- **Bar: 12 → 8 correct (−4).** Two figures moved from Bar to Bar Grouped; the
+  probe still calls them Bar, which is now wrong. And because Bar Grouped now
+  appears in 4 papers instead of 2, the probe sometimes answers Bar Grouped —
+  but on the wrong figures, so 2 simple bar charts are lost as well.
+- **Area 3 → Bubble 2 (−1).** The four "Area" figures are now three Bubble
+  charts and one Venn diagram. The probe finds 2 of the 3 bubble charts, but
+  Venn comes from a single paper and cannot be learned.
+
+A zero-shot model already knows what a bubble chart or a grouped bar chart is,
+so correct labels can only help it. The probe only knows what the labels teach
+it. The corrected labels split the data into finer types (Bar vs Bar Grouped,
+Bubble vs Venn) with fewer figures each, and the probe cannot make these fine
+distinctions from embeddings that mostly encode a paper's style. The gap between
+ungrouped and leave-one-paper-out testing grows from 30 to **35 points**
+(66.4% vs 31.8%), so the main finding below holds, and more strongly.
+
 ## Findings
 
 ### 3.1 The probe learns the paper, not the chart type
@@ -559,16 +723,23 @@ alone is somewhat faster.
 |---|---|---|---|---|---|---|---|
 | llava 7B | zero-shot VLM | 18.2% (12/66) | 0.107 | ~7B | laptop (Ollama) | 11.9 s | ~21 hours |
 | **qwen2.5vl 7B** | zero-shot VLM | **63.6%** (42/66) | **0.579** | ~7B | laptop (Ollama) | 46.4 s | ~82 hours (3.4 days) |
+| gemma3 12B *(corrected labels)* | zero-shot VLM | 74.2% (49/66) | 0.712 | ~12B | laptop (Ollama) | 20.2 s | ~36 hours (1.5 days) |
 | `google/siglip2-base-patch16-224` + logistic regression | frozen encoder + linear probe, leave-one-paper-out | 39.4% (26/66) | 0.118 | ~90M (~12k trained) | Colab T4 GPU | ~44 ms | ~4.6 min |
+| same probe *(corrected labels)* | frozen encoder + linear probe, leave-one-paper-out | 31.8% (21/66) | 0.118 | ~90M (~12k trained) | Colab T4 GPU | ~44 ms | ~4.6 min |
 
-For reference, always answering "Bar" gives 18.2%. All rows use the original
-labels; on the corrected labels qwen reaches **71.2% (macro-F1 0.702)**, and
-the probe has not yet been re-scored.
+For reference, always answering "Bar" gives 18.2%. The llava, qwen and probe
+rows use the original labels; the gemma row uses the corrected labels (gemma was
+only run after the review). On the corrected labels qwen reaches
+**71.2% (macro-F1 0.702)**, so the like-for-like comparison is qwen 71.2% vs
+gemma 74.2%. On the corrected labels the probe drops to **31.8%
+(macro-F1 0.118)**, so on the same labels the ranking is gemma 74.2% > qwen
+71.2% > probe 31.8%.
 
 **How to read the table:**
 
-- **qwen is clearly the most accurate**, on both accuracy and macro-F1, but
-  also the slowest.
+- **qwen and gemma are the two accurate approaches.** On the same corrected
+  labels gemma is 2 figures ahead (74.2% vs 71.2%) and more than twice as fast;
+  qwen is the slowest of all.
 - **The probe is about 1000× faster than qwen per figure**, but its 39.4% comes
   almost entirely from Bar and Line; its macro-F1 (0.118) is close to llava's.
 - **llava is no better than always answering "Bar".**
@@ -580,8 +751,9 @@ the probe has not yet been re-scored.
   ~90M) is the hardware-independent comparison.
 - **Different protocols.** The VLMs answer every figure zero-shot; the probe is
   trained on the other papers and tested on one paper at a time.
-- **The probe has a ceiling of 80.3%**, because 7 types appear in only one
-  paper; the VLMs have no such limit.
+- **The probe has a ceiling of 80.3%** (81.8% on the corrected labels),
+  because 7 types (6 on the corrected labels) appear in only one paper; the
+  VLMs have no such limit.
 
 ---
 
@@ -597,7 +769,7 @@ the probe has not yet been re-scored.
   figures, so results are mildly optimistic.
 - **Few papers per type (probe):** 7 of the 16 types come from a single paper,
   so under leave-one-paper-out the probe never sees them in training and cannot
-  score above 80.3% (53/66).
+  score above 80.3% (53/66); on the corrected labels, 6 types and 81.8% (54/66).
 - **Different machines for timing:** the VLMs ran on an Apple Silicon laptop
   through Ollama, the probe on a Google Colab T4 GPU, so the run times are not
   directly comparable. Parameter count (~7B vs ~90M) is the hardware-independent

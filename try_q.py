@@ -34,8 +34,8 @@ Violin: mirrored density shapes, one per group
 
 Answer with only the type name, nothing else."""
 
-MODEL = "qwen2.5vl:7b"
-OUTFILE = "qwen_type_v1.csv"
+MODEL = "gemma3:12b"
+OUTFILE = "gemma3_type_v1.csv"
 
 FOLDER = "../Figures_ESEM2022/"
 WARMUP = FOLDER + "3544902.3546245_p2_fig1.png"   # a NonQ figure, only to load the model

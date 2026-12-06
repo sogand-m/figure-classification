@@ -1,7 +1,7 @@
 import pandas as pd
 from sklearn.metrics import f1_score
 
-RESULTS = "qwen_type_v1.csv"
+RESULTS = "gemma3_type_v1.csv"
 
 VALID = ["Alluvial", "Area", "Bar", "Bar Grouped", "Bar Stacked",
          "Bar Stacked Diverging", "Beeswarm", "Boxplot", "Bubble", "Bump",
